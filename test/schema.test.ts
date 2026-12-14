@@ -1,30 +1,203 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {createSchema, marks, nodes, schema} from '../src/index.ts';
+import {JSDOM} from 'jsdom';
+import {DOMParser, DOMSerializer} from 'prosemirror-model';
+import type {Node} from 'prosemirror-model';
+
+import {marks, nodes, schema} from '../src/index.ts';
+import {marks as modelMarks, nodes as modelNodes} from '../src/spec.ts';
+
+// jsdom, like a browser, writes style declarations back with a closing semicolon.
+const {window} = new JSDOM('');
+const document = window.document;
+
+function toHTML(doc: Node): string {
+  const div = document.createElement('div');
+  div.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(doc.content, {document}));
+  return div.innerHTML;
+}
+
+function fromHTML(html: string): Node {
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  return DOMParser.fromSchema(schema).parse(div);
+}
 
 test('the schema keeps the wire order of nodes and marks', () => {
-  assert.deepEqual(Object.keys(schema.nodes), Object.keys(nodes));
-  assert.deepEqual(Object.keys(schema.marks), Object.keys(marks));
+  assert.deepEqual(Object.keys(schema.nodes), Object.keys(modelNodes));
+  assert.deepEqual(Object.keys(schema.marks), Object.keys(modelMarks));
   assert.equal(schema.topNodeType.name, 'doc');
 });
 
-test('a view layer adds DOM and editor behaviour without touching the wire', () => {
-  const toDOM = () => ['p', 0] as const;
-  const viewSchema = createSchema({
-    nodes: {paragraph: {toDOM, parseDOM: [{tag: 'p'}]}, mention: {defining: true}},
-    marks: {strike: {parseDOM: [{tag: 's'}, {tag: 'del'}]}},
-  });
-
-  assert.equal(viewSchema.nodes.paragraph.spec.toDOM, toDOM);
-  assert.equal(viewSchema.nodes.paragraph.spec.content, 'inline*');
-  assert.equal(viewSchema.nodes.mention.spec.defining, true);
-  assert.deepEqual(viewSchema.marks.strike.spec.parseDOM, [{tag: 's'}, {tag: 'del'}]);
-  assert.equal(schema.nodes.paragraph.spec.toDOM, undefined);
+test('every node with HTML and every mark has both parseDOM and toDOM', () => {
+  const withoutHTML = ['doc', 'text'];
+  for (const [name, spec] of Object.entries(nodes)) {
+    if (withoutHTML.includes(name)) {
+      continue;
+    }
+    assert.ok(spec.parseDOM?.length, `${name} has parseDOM`);
+    assert.ok(spec.toDOM, `${name} has toDOM`);
+  }
+  for (const [name, spec] of Object.entries(marks)) {
+    assert.ok(spec.parseDOM?.length, `${name} has parseDOM`);
+    assert.ok(spec.toDOM, `${name} has toDOM`);
+  }
 });
 
-test('a view layer cannot name unknown types or change wire keys', () => {
-  assert.throws(() => createSchema({nodes: {nope: {}}} as never), /unknown node "nope"/);
-  assert.throws(() => createSchema({nodes: {paragraph: {content: 'text*'}}} as never), /may not set "content" on node "paragraph"/);
-  assert.throws(() => createSchema({marks: {link: {attrs: {}}}} as never), /may not set "attrs" on mark "link"/);
+const p = (text: string, attrs = {}) => ({type: 'paragraph', attrs, content: [{type: 'text', text}]});
+
+const everything = {
+  type: 'doc',
+  content: [
+    {type: 'heading', attrs: {level: 2, id: 'h', horizontalAlign: 'center'}, content: [{type: 'text', text: 'Title'}]},
+    {
+      type: 'paragraph',
+      attrs: {id: 'p', horizontalAlign: 'right'},
+      content: [
+        {type: 'text', text: 'link', marks: [{type: 'link', attrs: {href: 'https://x.io', title: 't'}}]},
+        {type: 'text', text: 'em', marks: [{type: 'em'}]},
+        {type: 'text', text: 'del', marks: [{type: 'strike'}]},
+        {type: 'text', text: 'u', marks: [{type: 'underline'}]},
+        {type: 'text', text: 'b', marks: [{type: 'strong'}]},
+        {type: 'text', text: 'c', marks: [{type: 'code'}]},
+        {type: 'text', text: 'disc', marks: [{type: 'discussion', attrs: {discussionId: '7', resolvedId: ''}}]},
+        {type: 'text', text: 'styled', marks: [{type: 'styles', attrs: {fontSize: '14', fontWeight: '700', textAlign: '', color: 'red', backgroundColor: '', whiteSpace: ''}}]},
+        {type: 'var', attrs: {var: 'name'}},
+        {type: 'mention', attrs: {id: '5', type: 'person', label: 'Ana', avatarUrl: 'https://a.io/a.png', isDone: false, isRootPage: false}, content: [{type: 'text', text: 'Ana'}]},
+        {type: 'emoji_image', attrs: {name: 'agent-coffee', src: 'https://files.productive.io/chiefs/avatars/coffee.svg'}},
+        {type: 'image', attrs: {src: 'https://i.io/i.png', alt: 'a', title: 't', width: '50'}},
+        {type: 'br'},
+        {type: 'text', text: 'after'},
+      ],
+    },
+    {type: 'blockquote', attrs: {id: 'q'}, content: [p('quote')]},
+    {type: 'codeblock', attrs: {id: 'cb', language: 'js'}, content: [{type: 'text', text: 'let a = 1;'}]},
+    {type: 'file', attrs: {url: 'https://f.io/f.pdf', name: 'f.pdf', type: 'pdf'}, content: [{type: 'text', text: 'f.pdf'}]},
+    {type: 'ol', attrs: {id: 'ol', order: 3}, content: [{type: 'li', content: [p('one')]}]},
+    {type: 'ul', attrs: {id: 'ul'}, content: [{type: 'li', content: [p('u')]}]},
+    {type: 'checklist', attrs: {id: 'cl'}, content: [{type: 'checklist_item', attrs: {checked: 'true'}, content: [p('done')]}]},
+    {
+      type: 'table',
+      attrs: {id: 't'},
+      content: [
+        {type: 'table_row', content: [
+          {type: 'table_header', attrs: {colspan: 2, rowspan: 1, colwidth: [100, 200], background: 'red', horizontalAlign: 'center', verticalAlign: 'top'}, content: [p('h')]},
+        ]},
+        {type: 'table_row', content: [
+          {type: 'table_cell', attrs: {colspan: 1, rowspan: 1, colwidth: null, background: null, horizontalAlign: null, verticalAlign: null}, content: [p('c')]},
+          {type: 'table_cell', attrs: {colspan: 1, rowspan: 1, colwidth: null, background: null, horizontalAlign: null, verticalAlign: 'middle'}, content: [p('d')]},
+        ]},
+      ],
+    },
+    {type: 'divider'},
+    {type: 'banner', attrs: {id: 'bn', type: 'warning'}, content: [p('b')]},
+    {type: 'video', attrs: {videoUrl: 'https://v.io/clip.mp4', inlineIFrameString: null}},
+    {type: 'video', attrs: {videoUrl: null, inlineIFrameString: '<iframe src="https://www.youtube.com/embed/abcdefgh" frameborder="0" allowfullscreen></iframe>'}},
+    {type: 'columns', attrs: {id: 'cols', columnCount: 2, columnWidths: '1fr 2fr'}, content: [
+      {type: 'column', content: [p('l')]},
+      {type: 'column', content: [p('r')]},
+    ]},
+    {type: 'table_of_contents', attrs: {id: 'toc'}},
+  ],
+};
+
+test('every node and mark survives HTML and back unchanged', () => {
+  const doc = schema.nodeFromJSON(everything);
+  doc.check();
+  const back = fromHTML(toHTML(doc));
+  assert.deepEqual(back.toJSON(), doc.toJSON());
+});
+
+test('the HTML keeps the server and old-app attribute names', () => {
+  const html = toHTML(schema.nodeFromJSON(everything));
+  for (const expected of [
+    '<h2 id="h" style="text-align: center;">',
+    '<p id="p" style="text-align: right;">',
+    '<a href="https://x.io" title="t" target="_blank">',
+    '<del>del</del>',
+    '<span discussion-id="7" resolved-id="" discussion-status="1">',
+    'data-styles="{&quot;fontSize&quot;:&quot;14&quot;,&quot;fontWeight&quot;:&quot;700&quot;,&quot;color&quot;:&quot;red&quot;}" style="font-size: 14px; font-weight: 700; color: red;"',
+    '<span mention-type="person" mention-id="5" mention-label="Ana" mention-avatar-url="https://a.io/a.png">Ana</span>',
+    '<pre id="cb" codeblock-language="js"><code>',
+    '<ol id="ol" start="3">',
+    '<ul id="cl" type="checklist"><li type="checklist_item" checked="true">',
+    '<th colspan="2" data-colwidth="100,200" style="background-color: red; text-align: center; vertical-align: top;">',
+    '<banner id="bn" type="warning">',
+    '<div class="text-editor-video"><video src="https://v.io/clip.mp4" controls=""></video></div>',
+    '<div class="text-editor-video"><iframe src="https://www.youtube.com/embed/abcdefgh" frameborder="0" allowfullscreen=""></iframe></div>',
+    '<div id="cols" data-columns="" data-column-count="2" class="prosemirror-columns" style="grid-template-columns: 1fr 2fr;">',
+    '<div id="toc" data-table-of-contents="">',
+  ]) {
+    assert.ok(html.includes(expected), `HTML contains ${expected}`);
+  }
+});
+
+test('cell spans are read the way browsers render them', () => {
+  const cell = (html: string) => fromHTML(html).firstChild!.firstChild!.firstChild!.attrs;
+  const table = (cells: string, extraRows = 0) => `<table><tbody><tr>${cells}</tr>${'<tr><td><p>x</p></td></tr>'.repeat(extraRows)}</tbody></table>`;
+
+  assert.equal(cell(table('<td colspan="2px"><p>a</p></td>')).colspan, 2);
+  assert.equal(cell(table('<td colspan="auto"><p>a</p></td>')).colspan, 1);
+  assert.equal(cell(table('<td colspan="5000"><p>a</p></td>')).colspan, 1000);
+  assert.equal(cell(table('<td rowspan="0"><p>a</p></td>', 2)).rowspan, 3);
+  assert.equal(cell(table('<td rowspan="9"><p>a</p></td>', 1)).rowspan, 2);
+  assert.equal(cell(table('<td rowspan="-1"><p>a</p></td>', 1)).rowspan, 1);
+});
+
+test('a video keeps only http files and YouTube, Vimeo or Loom embeds', () => {
+  const video = (inner: string) => fromHTML(`<div class="text-editor-video">${inner}</div>`).firstChild;
+
+  assert.deepEqual({...video('<iframe src="https://youtu.be/abcdefgh"></iframe>')?.attrs}, {
+    inlineIFrameString: '<iframe src="https://www.youtube.com/embed/abcdefgh" frameborder="0" allowfullscreen></iframe>',
+    videoUrl: null,
+  });
+  assert.equal(video('<video src="https://v.io/a.mp4"></video>')?.attrs.videoUrl, 'https://v.io/a.mp4');
+  assert.notEqual(video('<iframe src="https://evil.io/x" onload="alert(1)"></iframe>')?.type.name, 'video');
+  assert.notEqual(video('<video src="javascript:alert(1)"></video>')?.type.name, 'video');
+
+  const stored = schema.nodeFromJSON({type: 'doc', content: [
+    {type: 'video', attrs: {inlineIFrameString: '<iframe src="https://evil.io/x" onload="alert(1)"></iframe>'}},
+  ]});
+  assert.equal(toHTML(stored), '<div class="text-editor-video"></div>');
+});
+
+test('an emoji keeps an http picture, and an agent emoji always draws its own', () => {
+  const emoji = (html: string) => fromHTML(`<p>${html}</p>`).firstChild?.firstChild;
+
+  assert.deepEqual({...emoji('<img data-emoji-name="party" src="https://e.io/p.png">')?.attrs}, {name: 'party', src: 'https://e.io/p.png'});
+  assert.deepEqual({...emoji('<img data-emoji-name="agent-coffee" src="/relative.svg">')?.attrs}, {name: 'agent-coffee', src: ''});
+  assert.equal(emoji('<img data-emoji-name="party" src="data:image/png;base64,AA">')?.type.name, 'image');
+
+  const doc = schema.nodeFromJSON({type: 'doc', content: [{type: 'paragraph', content: [
+    {type: 'emoji_image', attrs: {name: 'agent-coffee', src: ''}},
+    {type: 'emoji_image', attrs: {name: 'party', src: ''}},
+  ]}]});
+  assert.equal(
+    toHTML(doc),
+    '<p><img class="emoji-image" data-emoji-name="agent-coffee" src="https://files.productive.io/chiefs/avatars/coffee.svg" alt=":agent-coffee:"><span data-emoji-name="party">:party:</span></p>',
+  );
+});
+
+test('the HTML Next wrote before this schema still parses', () => {
+  const doc = fromHTML([
+    '<ul data-checklist="" data-id="x"><li data-checked="true"><p>done</p></li></ul>',
+    '<div data-banner="warning"><p>b</p></div>',
+    '<p><s>gone</s><span data-discussion="7" data-resolved="" class="pm-discussion">disc</span>',
+    '<span data-mention="person" data-mention-id="5" class="pm-mention">Ana</span></p>',
+  ].join(''));
+
+  assert.deepEqual(JSON.parse(JSON.stringify(doc.toJSON().content)), [
+    {type: 'checklist', attrs: {id: null}, content: [{type: 'checklist_item', attrs: {checked: 'true'}, content: [
+      {type: 'paragraph', attrs: {id: null, horizontalAlign: null}, content: [{type: 'text', text: 'done'}]},
+    ]}]},
+    {type: 'banner', attrs: {id: null, type: 'warning'}, content: [
+      {type: 'paragraph', attrs: {id: null, horizontalAlign: null}, content: [{type: 'text', text: 'b'}]},
+    ]},
+    {type: 'paragraph', attrs: {id: null, horizontalAlign: null}, content: [
+      {type: 'text', marks: [{type: 'strike'}], text: 'gone'},
+      {type: 'text', marks: [{type: 'discussion', attrs: {discussionId: '7', resolvedId: ''}}], text: 'disc'},
+      {type: 'mention', attrs: {id: '5', type: 'person', label: 'Ana', avatarUrl: null, isDone: false, isRootPage: false}, content: [{type: 'text', text: 'Ana'}]},
+    ]},
+  ]);
 });

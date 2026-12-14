@@ -1,7 +1,7 @@
 {
   "name": "@productiveio/docs-prosemirror-schema",
-  "version": "0.1.1",
-  "description": "The wire model of the Productive Docs ProseMirror schema and a doc body validator, shared by every app that reads or writes a Docs body",
+  "version": "0.2.0",
+  "description": "The Productive Docs ProseMirror schema, its HTML form and a doc body validator, shared by every app that reads or writes a Docs body",
   "type": "module",
   "files": [
     "dist",
@@ -25,10 +25,12 @@
     "prosemirror-model": "^1.25.0"
   },
   "devDependencies": {
+    "@types/jsdom": "30.0.0",
+    "@types/node": "24.19.3",
     "esbuild": "0.28.2",
+    "jsdom": "26.1.0",
     "prosemirror-model": "1.25.11",
-    "typescript": "5.9.3",
-    "@types/node": "24.19.3"
+    "typescript": "5.9.3"
   },
   "license": "MIT",
   "repository": {
