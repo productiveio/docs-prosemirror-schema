@@ -1,0 +1,40 @@
+{
+  "name": "@productiveio/docs-prosemirror-schema",
+  "version": "0.1.0",
+  "description": "The wire model of the Productive Docs ProseMirror schema and a doc body validator, shared by every app that reads or writes a Docs body",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./validator.iife.js": "./dist/validator.iife.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/**/*.test.ts'",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "peerDependencies": {
+    "prosemirror-model": "^1.25.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "prosemirror-model": "1.25.11",
+    "typescript": "5.9.3",
+    "@types/node": "24.19.3"
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/productiveio/docs-prosemirror-schema.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
