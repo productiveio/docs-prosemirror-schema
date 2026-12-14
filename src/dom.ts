@@ -24,13 +24,38 @@ function withAlign(attrs: Attrs, align: unknown): Attrs {
 
 // --- Table cells -------------------------------------------------------------
 
+// Rows left from each row to the end of its section, kept for one synchronous parse: a table is parsed in one go,
+// and the next task starts from a fresh map, so rows added or moved later are counted again.
+let rowsLeftMemo: WeakMap<Element, number> | null = null;
+
 // Rows from the cell's row to the end of its table section; 1 when the cell sits outside a parsed table.
+// Each row is counted once per parse, so a table with a rowspan in every cell parses in linear time.
 function rowsLeftInSection(element: HTMLElement): number {
+  const first = element.parentElement?.tagName === 'TR' ? element.parentElement : null;
+  if (!first) {
+    return 1;
+  }
+  if (!rowsLeftMemo) {
+    rowsLeftMemo = new WeakMap();
+    void Promise.resolve().then(() => {
+      rowsLeftMemo = null;
+    });
+  }
+  const pending: Element[] = [];
   let rowsLeft = 0;
-  for (let row: Element | null = element.parentElement?.tagName === 'TR' ? element.parentElement : null; row; row = row.nextElementSibling) {
-    if (row.tagName === 'TR') {
-      rowsLeft++;
+  for (let row: Element | null = first; row; row = row.nextElementSibling) {
+    const known = rowsLeftMemo.get(row);
+    if (known !== undefined) {
+      rowsLeft = known;
+      break;
     }
+    if (row.tagName === 'TR') {
+      pending.push(row);
+    }
+  }
+  for (let i = pending.length - 1; i >= 0; i--) {
+    rowsLeft++;
+    rowsLeftMemo.set(pending[i]!, rowsLeft);
   }
   return Math.max(rowsLeft, 1);
 }
@@ -45,7 +70,7 @@ function cellSpan(element: HTMLElement, name: 'colspan' | 'rowspan'): number {
   if (span === 0) {
     return rowsLeftInSection(element);
   }
-  return span > 0 ? Math.min(span, rowsLeftInSection(element)) : 1;
+  return span > 1 ? Math.min(span, rowsLeftInSection(element)) : 1;
 }
 
 function cellFromDOM(element: HTMLElement) {

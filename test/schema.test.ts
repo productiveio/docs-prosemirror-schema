@@ -145,6 +145,21 @@ test('cell spans are read the way browsers render them', () => {
   assert.equal(cell(table('<td rowspan="-1"><p>a</p></td>', 1)).rowspan, 1);
 });
 
+test('a rowspan in every cell of a long table parses in linear time, and a later parse counts the rows again', async () => {
+  const rows = (count: number, span: string) => Array.from({length: count}, () => `<tr><td rowspan="${span}"><p>x</p></td></tr>`).join('');
+  const started = performance.now();
+  assert.equal(fromHTML(`<table><tbody>${rows(10000, '1')}</tbody></table>`).firstChild?.childCount, 10000);
+  assert.ok(performance.now() - started < 2000, `10000 rows took ${Math.round(performance.now() - started)} ms`);
+
+  const div = document.createElement('div');
+  div.innerHTML = `<table><tbody>${rows(2, '0')}</tbody></table>`;
+  const firstSpan = () => DOMParser.fromSchema(schema).parse(div).firstChild?.firstChild?.firstChild?.attrs.rowspan;
+  assert.equal(firstSpan(), 2);
+  await Promise.resolve();
+  div.querySelector('tbody')?.insertAdjacentHTML('beforeend', '<tr><td><p>y</p></td></tr>');
+  assert.equal(firstSpan(), 3);
+});
+
 test('a video keeps only http files and YouTube, Vimeo or Loom embeds', () => {
   const video = (inner: string) => fromHTML(`<div class="text-editor-video">${inner}</div>`).firstChild;
 
