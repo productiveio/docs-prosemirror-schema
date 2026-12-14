@@ -38,4 +38,4 @@ npm run build
 
 ## Releasing
 
-Bump `version` in `package.json`, merge, then push a tag `v<version>`. The Publish workflow checks that the tag matches the version and publishes to npm.
+Bump `version` in `package.json`, merge, then push a tag `v<version>`. The Publish workflow checks that the tag matches the version and publishes to npm through trusted publishing, so the repo holds no npm token.
