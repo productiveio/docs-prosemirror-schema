@@ -4,6 +4,7 @@ export {
   DISCUSSION_STATUS,
   discussionStatus,
   emojiImageSrc,
+  imageWidth,
   videoEmbedFromMarkup,
   videoEmbedUrl,
   videoFileUrl,
