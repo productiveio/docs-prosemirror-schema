@@ -105,6 +105,20 @@ export function emojiImageSrc(name: string, src: string | null | undefined): str
   return src;
 }
 
+// --- Image -------------------------------------------------------------------
+
+const IMAGE_WIDTH = /^\d+(\.\d+)?(px)?$/;
+
+/** An image's width as the CSS width a resize leaves, `"<n>px"`; a bare number (an older form) gets its unit, anything else is dropped. */
+export function imageWidth(width: unknown): string | null {
+  if (typeof width !== 'number' && typeof width !== 'string') {
+    return null;
+  }
+  const text = String(width).trim();
+  const px = IMAGE_WIDTH.test(text) ? parseFloat(text) : NaN;
+  return px > 0 ? `${px}px` : null;
+}
+
 // --- Video -------------------------------------------------------------------
 
 /** The address a video file plays from, or null for anything that is not an http(s) address. */
@@ -244,7 +258,7 @@ export const nodeDOM: Partial<Record<NodeName, NodeDOM>> = {
         src: element.getAttribute('src'),
         title: element.getAttribute('title'),
         alt: element.getAttribute('alt'),
-        width: element.getAttribute('width'),
+        width: imageWidth(element.getAttribute('width')),
       }),
     }],
     toDOM: (node) => ['img', {src: node.attrs.src, alt: node.attrs.alt, title: node.attrs.title, width: node.attrs.width}],
@@ -417,6 +431,10 @@ export const nodeDOM: Partial<Record<NodeName, NodeDOM>> = {
     }],
     toDOM: (node) => {
       const file = videoFileUrl(node.attrs.videoUrl);
+      const fileEmbed = videoEmbedUrl(file);
+      if (fileEmbed) {
+        return ['div', {class: 'text-editor-video'}, ['iframe', {src: fileEmbed, frameborder: '0', allowfullscreen: ''}]];
+      }
       if (file) {
         return ['div', {class: 'text-editor-video'}, ['video', {src: file, controls: ''}]];
       }

@@ -66,7 +66,7 @@ const everything = {
         {type: 'var', attrs: {var: 'name'}},
         {type: 'mention', attrs: {id: '5', type: 'person', label: 'Ana', avatarUrl: 'https://a.io/a.png', isDone: false, isRootPage: false}, content: [{type: 'text', text: 'Ana'}]},
         {type: 'emoji_image', attrs: {name: 'agent-coffee', src: 'https://files.productive.io/chiefs/avatars/coffee.svg'}},
-        {type: 'image', attrs: {src: 'https://i.io/i.png', alt: 'a', title: 't', width: '50'}},
+        {type: 'image', attrs: {src: 'https://i.io/i.png', alt: 'a', title: 't', width: '50px'}},
         {type: 'br'},
         {type: 'text', text: 'after'},
       ],
@@ -160,6 +160,18 @@ test('a video keeps only http files and YouTube, Vimeo or Loom embeds', () => {
     {type: 'video', attrs: {inlineIFrameString: '<iframe src="https://evil.io/x" onload="alert(1)"></iframe>'}},
   ]});
   assert.equal(toHTML(stored), '<div class="text-editor-video"></div>');
+
+  const link = schema.nodeFromJSON({type: 'doc', content: [{type: 'video', attrs: {videoUrl: 'https://youtu.be/abcdefgh'}}]});
+  assert.equal(toHTML(link), '<div class="text-editor-video"><iframe src="https://www.youtube.com/embed/abcdefgh" frameborder="0" allowfullscreen=""></iframe></div>');
+});
+
+test('an image width is read as the CSS width a resize leaves', () => {
+  const width = (value: string) => fromHTML(`<p><img src="https://i.io/i.png" width="${value}"></p>`).firstChild?.firstChild?.attrs.width;
+
+  assert.equal(width('300'), '300px');
+  assert.equal(width('120.5px'), '120.5px');
+  assert.equal(width('50%'), null);
+  assert.equal(width('0'), null);
 });
 
 test('an emoji keeps an http picture, and an agent emoji always draws its own', () => {
