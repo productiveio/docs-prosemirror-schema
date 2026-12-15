@@ -1,6 +1,6 @@
 {
   "name": "@productiveio/docs-prosemirror-schema",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "The Productive Docs ProseMirror schema, its HTML form and a doc body validator, shared by every app that reads or writes a Docs body",
   "type": "module",
   "files": [
