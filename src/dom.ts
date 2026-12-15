@@ -116,11 +116,13 @@ const AGENT_EMOJI_SLUGS = [
   'angry', 'coffee', 'cool', 'finance', 'happy', 'laugh', 'love', 'lunch', 'party',
   'ping', 'researcher', 'sad', 'sick', 'sleeping', 'support', 'thinking', 'vacation', 'worried',
 ];
-const AGENT_EMOJI_SRC = new Map(AGENT_EMOJI_SLUGS.map((slug) => [`agent-${slug}`, `${AGENT_EMOJI_BASE}/${slug}.svg`]));
+/** Colons off, dashes out, lowercased: `agent-cool`, `:agentCool:` and `agentcool` are one agent. */
+const agentEmojiKey = (name: string) => name.replace(/^:|:$/g, '').replace(/-/g, '').toLowerCase();
+const AGENT_EMOJI_SRC = new Map(AGENT_EMOJI_SLUGS.map((slug) => [agentEmojiKey(`agent-${slug}`), `${AGENT_EMOJI_BASE}/${slug}.svg`]));
 
 /** An emoji's own picture, else the http(s) one it was pasted with, never an agent address its name does not know. */
 export function emojiImageSrc(name: string, src: string | null | undefined): string | undefined {
-  const agentSrc = AGENT_EMOJI_SRC.get(name);
+  const agentSrc = AGENT_EMOJI_SRC.get(agentEmojiKey(name));
   if (agentSrc) {
     return agentSrc;
   }

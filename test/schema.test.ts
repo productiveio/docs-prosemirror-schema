@@ -206,6 +206,22 @@ test('an emoji keeps an http picture, and an agent emoji always draws its own', 
   );
 });
 
+test('an agent emoji named without its dash or in another case still draws its picture', () => {
+  const coffee = 'https://files.productive.io/chiefs/avatars/coffee.svg';
+  const doc = schema.nodeFromJSON({type: 'doc', content: [{type: 'paragraph', content: [
+    {type: 'emoji_image', attrs: {name: 'agentcoffee', src: ''}},
+    {type: 'emoji_image', attrs: {name: 'agentCoffee', src: ''}},
+  ]}]});
+  assert.equal(
+    toHTML(doc),
+    `<p><img class="emoji-image" data-emoji-name="agentcoffee" src="${coffee}" alt=":agentcoffee:"><img class="emoji-image" data-emoji-name="agentCoffee" src="${coffee}" alt=":agentCoffee:"></p>`,
+  );
+
+  const parsed = fromHTML(`<p><img data-emoji-name="agentcoffee" src="${coffee}"></p>`).firstChild?.firstChild;
+  assert.equal(parsed?.type.name, 'emoji_image');
+  assert.deepEqual({...parsed?.attrs}, {name: 'agentcoffee', src: coffee});
+});
+
 test('the HTML Next wrote before this schema still parses', () => {
   const doc = fromHTML([
     '<ul data-checklist="" data-id="x"><li data-checked="true"><p>done</p></li></ul>',
