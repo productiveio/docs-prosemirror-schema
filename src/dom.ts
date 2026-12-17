@@ -12,14 +12,35 @@ const GRID_COLUMNS = /grid-template-columns:\s*([^;]+)/;
 const COLWIDTH = /^\d+(,\d+)*$/;
 const HTTP = /^https?:\/\//i;
 const MAX_COLSPAN = 1000;
+const CSS_TOKEN = /^[\w.%-]+$/;
+const CSS_COLOR = /^(#[\da-f]{3,8}|[a-z]+|[a-z-]+\([\w\s#%.,+/()-]*\))$/i;
+const CSS_TRACKS = /^[\w\s%.,+()-]+$/;
 
 function declared(element: HTMLElement, pattern: RegExp): string | null {
   const match = pattern.exec(element.getAttribute('style') ?? '');
   return match?.[1] ? match[1].trim() : null;
 }
 
-function withAlign(attrs: Attrs, align: unknown): Attrs {
-  return align ? {...attrs, style: `text-align: ${String(align)}`} : attrs;
+// An attribute comes from JSON anyone with the API can write, so it reaches `style` only as the one value it stands
+// for: nothing that ends the declaration, opens a comment or leaves a bracket open.
+function cssValue(value: unknown, pattern: RegExp): string | null {
+  const text = String(value ?? '').trim();
+  if (!pattern.test(text) || text.includes('/*')) {
+    return null;
+  }
+  let open = 0;
+  for (const char of text) {
+    open += char === '(' ? 1 : char === ')' ? -1 : 0;
+    if (open < 0) {
+      return null;
+    }
+  }
+  return open === 0 ? text : null;
+}
+
+function withAlign(attrs: Attrs, value: unknown): Attrs {
+  const align = cssValue(value, CSS_TOKEN);
+  return align ? {...attrs, style: `text-align: ${align}`} : attrs;
 }
 
 // --- Table cells -------------------------------------------------------------
@@ -98,10 +119,13 @@ function cellToDOM(node: Node): Attrs {
   if (Array.isArray(node.attrs.colwidth)) {
     attrs['data-colwidth'] = node.attrs.colwidth.join(',');
   }
+  const background = cssValue(node.attrs.background, CSS_COLOR);
+  const horizontalAlign = cssValue(node.attrs.horizontalAlign, CSS_TOKEN);
+  const verticalAlign = cssValue(node.attrs.verticalAlign, CSS_TOKEN);
   const styles = [
-    node.attrs.background ? `background-color: ${node.attrs.background}` : null,
-    node.attrs.horizontalAlign ? `text-align: ${node.attrs.horizontalAlign}` : null,
-    node.attrs.verticalAlign ? `vertical-align: ${node.attrs.verticalAlign}` : null,
+    background ? `background-color: ${background}` : null,
+    horizontalAlign ? `text-align: ${horizontalAlign}` : null,
+    verticalAlign ? `vertical-align: ${verticalAlign}` : null,
   ].filter(Boolean);
   if (styles.length > 0) {
     attrs.style = styles.join('; ');
@@ -215,7 +239,8 @@ function stylesFromDOM(element: HTMLElement): Record<string, unknown> {
 }
 
 function stylesToDOM(attrs: Record<string, unknown>): Attrs {
-  const set = Object.keys(STYLE_CSS).filter((key) => attrs[key]);
+  const set = Object.keys(STYLE_CSS).filter((key) =>
+    attrs[key] && cssValue(attrs[key], key === 'color' || key === 'backgroundColor' ? CSS_COLOR : CSS_TOKEN));
   return {
     'data-styles': JSON.stringify(Object.fromEntries(set.map((key) => [key, attrs[key]]))),
     'style': set.map((key) => STYLE_CSS[key]!(String(attrs[key]))).join(' '),
@@ -489,8 +514,9 @@ export const nodeDOM: Partial<Record<NodeName, NodeDOM>> = {
         'data-column-count': node.attrs.columnCount,
         'class': 'prosemirror-columns',
       };
-      if (node.attrs.columnWidths) {
-        attrs.style = `grid-template-columns: ${node.attrs.columnWidths};`;
+      const columnWidths = cssValue(node.attrs.columnWidths, CSS_TRACKS);
+      if (columnWidths) {
+        attrs.style = `grid-template-columns: ${columnWidths};`;
       }
       return ['div', attrs, 0];
     },

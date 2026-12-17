@@ -189,6 +189,43 @@ test('an image width is read as the CSS width a resize leaves', () => {
   assert.equal(width('0'), null);
 });
 
+test('a stored colour, alignment or width reaches style only as that one value', () => {
+  // Read from toDOM itself: jsdom rewrites colours and drops declarations it does not know.
+  const attrsOf = (spec: unknown) => (spec as [string, Record<string, unknown>])[1];
+  const node = (type: string, attrs: object) => attrsOf(schema.nodes[type]!.spec.toDOM!(schema.nodes[type]!.create({...attrs})));
+  const mark = (attrs: object) => attrsOf(schema.marks.styles!.spec.toDOM!(schema.marks.styles!.create({...attrs}), true));
+
+  for (const color of [
+    'white', 'transparent', '#f0f8ff', 'rgb(255, 255, 255)', 'rgba(65, 67, 76, 0.6)', 'rgb(0 0 0 / 50%)', 'oklch(0.97 0 0)',
+    'color(srgb 0.995294 0.988235 0.982353)', 'var(--color-background-critical)', 'var(--ds-surface, #FFFFFF)',
+    'color-mix(in srgb, var(--a) 10%, rgb(1, 2, 3))',
+  ]) {
+    assert.equal(node('table_cell', {background: color}).style, `background-color: ${color}`);
+    assert.equal(mark({color}).style, `color: ${color};`);
+  }
+  for (const align of ['start', 'justify', '-webkit-left']) {
+    assert.equal(node('paragraph', {horizontalAlign: align}).style, `text-align: ${align}`);
+  }
+  for (const columnWidths of ['50,50', '1.550fr 0.450fr 1.000fr', '107.5px 803.5px', 'repeat(2, 1fr)', 'minmax(0, 1fr) 30%']) {
+    assert.equal(node('columns', {columnWidths}).style, `grid-template-columns: ${columnWidths};`);
+  }
+
+  for (const tail of ['; position:fixed; inset:0', ';background-image:url(https://evil.io/x)', '/*', '(', ')', ' !important', '}', '"', '\\3b ']) {
+    const bad = {background: `red${tail}`, horizontalAlign: `left${tail}`, verticalAlign: `top${tail}`};
+    assert.equal(node('table_cell', bad).style, undefined, tail);
+    assert.equal(node('table_header', bad).style, undefined, tail);
+    assert.equal(node('paragraph', bad).style, undefined, tail);
+    assert.equal(node('heading', {level: 1, ...bad}).style, undefined, tail);
+    assert.equal(node('columns', {columnWidths: `1fr 1fr${tail}`}).style, undefined, tail);
+    assert.deepEqual(
+      mark({color: bad.background, backgroundColor: bad.background, fontSize: `14${tail}`, fontWeight: `700${tail}`, textAlign: bad.horizontalAlign, whiteSpace: `pre${tail}`}),
+      {'data-styles': '{}', 'style': ''},
+      tail,
+    );
+  }
+  assert.equal(node('table_cell', {background: 'red; position:fixed', verticalAlign: 'top'}).style, 'vertical-align: top');
+});
+
 test('an emoji keeps an http picture, and an agent emoji always draws its own', () => {
   const emoji = (html: string) => fromHTML(`<p>${html}</p>`).firstChild?.firstChild;
 
